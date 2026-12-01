@@ -37,7 +37,7 @@ jobs:
       matrix:
         include:
           - target: macos
-            runner: macOS-26
+            runner: xcode-27
           - target: windows
             runner: windows-2025-vs2026
     runs-on: ${{ matrix.runner }}
@@ -49,10 +49,14 @@ jobs:
         submodules: 'false'      # build.sh / build_windows.ps1 init what they need
 
     # ---------- macOS / iOS ----------
+    # Keep this Xcode in step with the Xcode Cloud workflow that builds xLights.
+    # The static libs are -flto=thin bitcode: a linker can read bitcode from an
+    # older clang but not a newer one, and a mismatched SDK floods the app link
+    # with "conflicting SDK Version" warnings.
     - uses: maxim-lobanov/setup-xcode@v1
       if: matrix.target == 'macos'
       with:
-        xcode-version: '26.4.1'
+        xcode-version: '27.2'
     - name: Install macOS build tools
       if: matrix.target == 'macos'
       run: |
