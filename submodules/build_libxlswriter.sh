@@ -39,6 +39,10 @@ cmake -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" ${MZ_OPTS_COMMON} -DXL_MINIZIP_LI
 make -j ${NUMCPUS}
 cp libxlsxwriter.a ${BASE_DEPS_DIR}/lib/
 make clean
+# CMake reads CFLAGS from the environment only on the first configure and
+# then reuses CMakeCache.txt, which make clean leaves behind - so without this
+# the debug build silently keeps the release -flto=thin and ships bitcode.
+rm -rf CMakeCache.txt CMakeFiles
 export CXXFLAGS="-g ${XL_TARGETS} ${OSX_VERSION_MIN} "
 export CFLAGS="-g ${XL_TARGETS} ${OSX_VERSION_MIN} "
 export LDFLAGS="-g ${XL_TARGETS} ${OSX_VERSION_MIN} "

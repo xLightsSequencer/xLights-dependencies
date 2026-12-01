@@ -20,6 +20,10 @@ cp libxlsxwriter.a ${BASE_DEPS_DIR}/lib-ios/
 
 # --- iOS Debug build (arm64) ---
 make clean
+# CMake reads CFLAGS from the environment only on the first configure and
+# then reuses CMakeCache.txt, which make clean leaves behind - so without this
+# the debug build silently keeps the release -flto=thin and ships bitcode.
+rm -rf CMakeCache.txt CMakeFiles
 export CXXFLAGS="-g ${IOS_ARM64_TARGETS} ${IOS_VERSION_MIN}"
 export CFLAGS="-g ${IOS_ARM64_TARGETS} ${IOS_VERSION_MIN}"
 export LDFLAGS="-g ${IOS_ARM64_TARGETS} ${IOS_VERSION_MIN}"
