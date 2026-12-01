@@ -117,7 +117,7 @@ libglslang.a libSPIRV.a \
 libSPIRV-Tools.a libSPIRV-Tools-opt.a libMachineIndependent.a \
 libGenericCodeGen.a libOSDependent.a libglslang-default-resource-limits.a \
 libspirv-cross-core.a libspirv-cross-glsl.a libspirv-cross-msl.a \
-libwx_baseu-3.3.a libwx_osx_cocoau_core-3.3.a"
+libwx_baseu-3.4.a libwx_osx_cocoau_core-3.4.a"
 
 XL_MISSING=()
 for _lib in ${XL_EXPECTED_LIBS}; do

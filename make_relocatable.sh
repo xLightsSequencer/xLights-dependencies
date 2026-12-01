@@ -6,7 +6,7 @@
 # static). Those dylibs are installed with an absolute install name taken from
 # configure's --prefix, which on CI is the runner's working directory:
 #
-#   /Users/runner/work/xLights-macOS-dependencies/.../libdbg/libwx_baseu-3.3.dylib
+#   /Users/runner/work/xLights-macOS-dependencies/.../libdbg/libwx_baseu-3.4.dylib
 #
 # That path exists on no consumer machine, so every consumer has had to rewrite
 # it with install_name_tool at ITS build time. Fixing it here instead means the
@@ -35,7 +35,7 @@ while IFS= read -r dylib; do
     [ -L "${dylib}" ] && continue          # symlinks follow their target
 
     # 1. Its own install name. Keep the basename the library ALREADY publishes
-    #    (wx advertises the short "libwx_baseu-3.3.dylib", not the versioned
+    #    (wx advertises the short "libwx_baseu-3.4.dylib", not the versioned
     #    file name) - substituting the file's own name changes the library's
     #    identity, and anything still referring to it by the old name would
     #    then resolve to what the loader treats as a second, separate library.
