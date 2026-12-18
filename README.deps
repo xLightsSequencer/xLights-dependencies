@@ -61,6 +61,44 @@ FFmpeg pin
   If BtbN ever prunes the pinned release, the Windows build fails at download
   with a message saying so; it never silently picks up a different build.
 
+Python
+  xLights embeds Python for Tools > Run Scripts on both platforms. It is
+  downloaded, not built, and PYTHON_VERSION is the one pin: install_python.sh
+  and install_python.ps1 both read it and check each download's sha256. The
+  two legs come from different publishers because each needs a build made
+  for embedding:
+
+    macOS    BeeWare Python-Apple-support (apple_support=<minor>-b<build>).
+             A universal Python.framework with @rpath install names and
+             CPython's App Store compliance patch applied. python.org's
+             installer framework has /Library/Frameworks install names and
+             fails App Store review.
+    Windows  python.org: headers and import libraries from the NuGet package
+             "python", the runtime from the embeddable zip.
+
+  The two can differ in patch level (BeeWare publishes when it publishes) but
+  not in minor version: xLights builds both against one Python minor, and
+  Read-PythonPin and install_python.sh refuse a pin where they differ.
+
+  Layout, under python/:
+    macOS    Python.framework, include (its headers, outside the framework:
+             clang warns on every quoted #include in a framework header),
+             VERSIONS.
+    Windows  include, libs, and runtime (python3XY.dll, python3.dll, the
+             stdlib zip, the .pyd modules and the DLLs they load,
+             LICENSE.txt). python.exe, the ._pth file and the VC runtime are
+             left out: xLights sets the search path itself and its installer
+             ships the runtime.
+
+  The macOS framework still carries its tests, Tk/IDLE and its executables;
+  xLights' embed step drops those when it copies the framework into the app,
+  so this bundle stays a faithful copy of the release it pins.
+
+  To bump: put the new versions and the three sha256 values in
+  PYTHON_VERSION. A minor-version bump also changes the paths xLights
+  builds against (python3.Y, python3XY.lib), so the xLights change that
+  adopts that bundle has to update them too.
+
 Windows build prerequisites
   Visual Studio 2026 supplies cl, msbuild, cmake and ninja - env.ps1
   imports the dev environment and finds them inside the VS install, so no
@@ -185,3 +223,4 @@ drift. Regenerate it when bumping pins.
   SPIRV-Cross   vulkan-sdk-1.4.363.0          matched to glslang via the same Vulkan SDK release
   liquidfun     v1.1.0-45-g7f204021           upstream dead since 2014; pin is past the last release
   ispc          v1.32.0                       downloaded on both platforms, not a submodule (ISPC_VERSION)
+  python        3.14.10 / 3.14-b15            downloaded on both platforms, not a submodule (PYTHON_VERSION)

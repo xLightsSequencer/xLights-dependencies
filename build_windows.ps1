@@ -48,6 +48,8 @@ $Libraries = @(
     @{ Name = 'ffmpeg';           Script = 'build_ffmpeg.ps1';           Submodule = @() }
     # ispc is downloaded, like FFmpeg; ISPC_VERSION is the pin shared with macOS.
     @{ Name = 'ispc';             Script = 'install_ispc.ps1';           Submodule = @() }
+    # Python is downloaded too; PYTHON_VERSION is the pin shared with macOS.
+    @{ Name = 'python';           Script = 'install_python.ps1';         Submodule = @() }
     @{ Name = 'shader_translate'; Script = 'build_shader_translate.ps1'; Submodule = 'submodules/glslang', 'submodules/SPIRV-Cross' }
 )
 
@@ -156,7 +158,7 @@ if ($onlyNames) {
 # must not wipe everything else.
 if (-not $onlyNames) {
     Write-Host "==> Cleaning previous output tree" -ForegroundColor Cyan
-    foreach ($d in @($XL_LIB_DIR, $XL_DBG_DIR, $XL_INC_DIR, $XL_BIN_DIR, $XL_WX_DIR)) {
+    foreach ($d in @($XL_LIB_DIR, $XL_DBG_DIR, $XL_INC_DIR, $XL_BIN_DIR, $XL_WX_DIR, (Join-Path $XL_DEPS_DIR 'python'))) {
         Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue
     }
     foreach ($d in @($XL_LIB_DIR, $XL_DBG_DIR, $XL_INC_DIR, $XL_BIN_DIR)) {
@@ -207,6 +209,7 @@ $stamp = [ordered]@{
     arch          = $XL_ARCH
     ffmpeg        = (Read-FFmpegPin).version
     ffmpeg_build  = (Read-FFmpegPin).release
+    python        = (Read-PythonPin).version
 }
 $stamp | ConvertTo-Json | Set-Content (Join-Path $PSScriptRoot 'BUILD_INFO.json')
 
@@ -229,7 +232,7 @@ if (-not $SkipPackage) {
 
     $stage = Join-Path $output 'xLights-windows-dependencies'
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
-    foreach ($d in @('lib', 'libdbg', 'include', 'bin', 'wxWidgets')) {
+    foreach ($d in @('lib', 'libdbg', 'include', 'bin', 'wxWidgets', 'python')) {
         $src = Join-Path $PSScriptRoot $d
         if (Test-Path $src) { Copy-Item $src $stage -Recurse -Force }
     }

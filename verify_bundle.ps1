@@ -31,7 +31,7 @@ Write-Host "    from: $Bundle"
 Write-Host "    to:   $reloc"
 Remove-Item -Recurse -Force $reloc -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $reloc | Out-Null
-foreach ($d in @('lib', 'libdbg', 'include', 'bin', 'wxWidgets')) {
+foreach ($d in @('lib', 'libdbg', 'include', 'bin', 'wxWidgets', 'python')) {
     $src = Join-Path $Bundle $d
     if (Test-Path $src) { Copy-Item $src $reloc -Recurse -Force }
 }
@@ -164,6 +164,75 @@ if (-not (Test-Path $ispc)) {
     } else {
         Write-Host "    OK - ispc $want" -ForegroundColor Green
     }
+}
+
+# --- 4. Python embeds from the relocated bundle -------------------------------
+# Started the way xLights starts it: isolated, home = the runtime directory,
+# search path = the stdlib zip plus that directory (for the .pyd modules). The
+# imports reach into the zip, a .pyd and the OpenSSL DLL it loads, and the run
+# fails if any of them resolved from outside the relocated copy.
+Write-Host "==> Embedding the relocated Python" -ForegroundColor Cyan
+$py = Read-PythonPin
+$xy = $py.minor -replace '\.', ''
+$pyDir = Join-Path $reloc 'python'
+$pyRuntime = Join-Path $pyDir 'runtime'
+$pyNeeded = @('include\Python.h', "libs\python$xy.lib", "runtime\python$xy.dll", "runtime\python$xy.zip", 'runtime\_ssl.pyd')
+$pyMissing = @($pyNeeded | Where-Object { -not (Test-Path (Join-Path $pyDir $_)) })
+if ($pyMissing.Count -gt 0) {
+    Write-Host "    MISSING - python\$($pyMissing -join ', python\')" -ForegroundColor Red
+    $failures += "bundle missing python\$($pyMissing -join ', python\')"
+} else {
+    $pysmoke = Join-Path $reloc 'pysmoke.c'
+    @'
+#include <Python.h>
+#include <stdio.h>
+int wmain(int argc, wchar_t** argv) {
+    PyConfig config;
+    PyConfig_InitIsolatedConfig(&config);
+    if (PyStatus_Exception(PyConfig_SetString(&config, &config.home, argv[1]))) return 2;
+    config.module_search_paths_set = 1;
+    if (PyStatus_Exception(PyWideStringList_Append(&config.module_search_paths, argv[2]))) return 2;
+    if (PyStatus_Exception(PyWideStringList_Append(&config.module_search_paths, argv[1]))) return 2;
+    PyStatus st = Py_InitializeFromConfig(&config);
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(st)) { printf("init: %s\n", st.err_msg ? st.err_msg : "?"); return 3; }
+    int rc = PyRun_SimpleString(
+        "import sys, os.path, ssl, json, sqlite3, decimal, ctypes, _ssl\n"
+        "home = os.path.realpath(sys.prefix)\n"
+        "where = [os.path.realpath(m.__file__) for m in (json, _ssl)]\n"
+        "assert all(w.startswith(home + os.sep) for w in where), (home, where)\n"
+        "print(sys.version.split()[0], ssl.OPENSSL_VERSION, sys.prefix)\n");
+    return Py_FinalizeEx() < 0 ? 4 : (rc ? 5 : 0);
+}
+'@ | Set-Content -Encoding Ascii $pysmoke
+
+    Push-Location $reloc
+    try {
+        $clArgs = @('/nologo', '/MD', "/I$pyDir\include", 'pysmoke.c', '/Fe:pysmoke.exe',
+                    '/link', "/LIBPATH:$pyDir\libs")
+        & cl @clArgs 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "    LINK FAILED (cl exit $LASTEXITCODE)" -ForegroundColor Red
+            & cl @clArgs 2>&1 | Select-Object -Last 12 | ForEach-Object { Write-Host "      $_" }
+            $failures += 'Python smoke test did not link'
+        } else {
+            # python3XY.dll goes beside xLights.exe; PATH stands in for that here.
+            $env:PATH = "$pyRuntime;$env:PATH"
+            # A failing import prints a traceback on stderr, which 'Stop' would
+            # turn into a terminating error before the exit code is read.
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try { $out = & "$reloc\pysmoke.exe" $pyRuntime (Join-Path $pyRuntime "python$xy.zip") 2>&1 | Out-String }
+            finally { $ErrorActionPreference = $prevEAP }
+            $out = $out.Trim()
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "    OK - $out" -ForegroundColor Green
+            } else {
+                Write-Host "    RAN BUT FAILED (exit $LASTEXITCODE): $out" -ForegroundColor Red
+                $failures += 'Python smoke test did not run from the relocated copy'
+            }
+        }
+    } finally { Pop-Location }
 }
 
 Remove-Item -Recurse -Force $reloc -ErrorAction SilentlyContinue

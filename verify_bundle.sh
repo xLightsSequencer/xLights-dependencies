@@ -16,7 +16,8 @@
 set -u
 
 SRC="${1:-$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )}"
-RELOC="${TMPDIR:-/tmp}/xl-bundle-verify.$$"
+RELOC="${TMPDIR:-/tmp}"
+RELOC="${RELOC%/}/xl-bundle-verify.$$"
 FAILURES=()
 
 cleanup() { rm -rf "${RELOC}"; }
@@ -26,7 +27,7 @@ echo "==> Relocating bundle for verification"
 echo "    from: ${SRC}"
 echo "    to:   ${RELOC}"
 mkdir -p "${RELOC}"
-for d in lib libdbg include bin share; do
+for d in lib libdbg include bin share python; do
     [ -d "${SRC}/${d}" ] && cp -R "${SRC}/${d}" "${RELOC}/" 2>/dev/null
 done
 
@@ -149,6 +150,65 @@ else
     sed 's/^/      /' "${RELOC}/link.err" | head -15
     FAILURES+=("smoke test did not link")
 fi
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Python: embed the relocated framework, start it isolated with its home in
+#    the relocated copy, and import modules that live in lib-dynload and in
+#    the framework's own OpenSSL. Proves the @rpath names and the stdlib both
+#    survive the move, on the host's architecture.
+# ---------------------------------------------------------------------------
+echo "==> Embedding the relocated Python framework"
+PYFW="${RELOC}/python/Python.framework"
+PYMINOR=$(readlink "${PYFW}/Versions/Current" 2>/dev/null)
+if [ -z "${PYMINOR}" ] || [ ! -f "${RELOC}/python/include/Python.h" ]; then
+    echo "    MISSING - no python/Python.framework or python/include"
+    FAILURES+=("bundle missing python/")
+else
+    BAD_ARCH=0
+    while IFS= read -r f; do
+        [ -n "${f}" ] || continue
+        archs=$(lipo -archs "${f}" 2>/dev/null)
+        if [[ " ${archs} " != *" arm64 "* || " ${archs} " != *" x86_64 "* ]]; then
+            echo "    NOT UNIVERSAL: ${f#${RELOC}/} (${archs})"
+            BAD_ARCH=$((BAD_ARCH+1))
+        fi
+    done <<< "$(find "${PYFW}/Versions/${PYMINOR}" -type f \( -name '*.so' -o -name '*.dylib' -o -name Python \))"
+    [ "${BAD_ARCH}" -gt 0 ] && FAILURES+=("${BAD_ARCH} Python binaries not universal")
+
+    cat > "${RELOC}/pysmoke.c" <<'C'
+#include <Python.h>
+int main(int argc, char** argv) {
+    PyConfig config;
+    PyConfig_InitIsolatedConfig(&config);
+    config.write_bytecode = 0;
+    if (PyStatus_Exception(PyConfig_SetBytesString(&config, &config.home, argv[1]))) return 2;
+    if (PyStatus_Exception(Py_InitializeFromConfig(&config))) return 3;
+    PyConfig_Clear(&config);
+    int rc = PyRun_SimpleString(
+        "import sys, ssl, json, sqlite3, decimal, ctypes\n"
+        "import _ssl, os.path\n"
+        "home = os.path.realpath(sys.prefix)\n"
+        "where = [os.path.realpath(m.__file__) for m in (json, _ssl)]\n"
+        "assert all(w.startswith(home + os.sep) for w in where), (home, where)\n"
+        "print(sys.version.split()[0], ssl.OPENSSL_VERSION, sys.prefix)\n");
+    return Py_FinalizeEx() < 0 ? 4 : (rc ? 5 : 0);
+}
+C
+    if clang -o "${RELOC}/pysmoke" "${RELOC}/pysmoke.c" -I"${RELOC}/python/include" \
+         -F"${RELOC}/python" -framework Python -Wl,-rpath,"${RELOC}/python" 2>"${RELOC}/pylink.err"; then
+        PYHOME="${PYFW}/Versions/${PYMINOR}"
+        if out=$( "${RELOC}/pysmoke" "${PYHOME}" 2>&1 ) && [[ "${out}" == *"${RELOC}"* ]]; then
+            echo "    OK - ${out}"
+        else
+            echo "    RAN BUT FAILED: ${out}"
+            FAILURES+=("Python smoke test did not run from the relocated copy")
+        fi
+    else
+        echo "    LINK FAILED:"
+        sed 's/^/      /' "${RELOC}/pylink.err" | head -15
+        FAILURES+=("Python smoke test did not link")
+    fi
 fi
 
 # ---------------------------------------------------------------------------

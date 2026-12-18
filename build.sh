@@ -37,7 +37,7 @@ sysctl -a | grep hw.perflevel
 # the exact mismatch this bundle exists to prevent. build.sh always rebuilds
 # everything, so nothing is lost.
 rm -rf ${BASE_DEPS_DIR}/lib ${BASE_DEPS_DIR}/libdbg ${BASE_DEPS_DIR}/include \
-       ${BASE_DEPS_DIR}/bin ${BASE_DEPS_DIR}/share
+       ${BASE_DEPS_DIR}/bin ${BASE_DEPS_DIR}/share ${BASE_DEPS_DIR}/python
 
 mkdir -p ${BASE_DEPS_DIR}/lib
 mkdir -p ${BASE_DEPS_DIR}/libdbg
@@ -77,6 +77,10 @@ run_step openssl ./build_openssl.sh
 run_step curl ./build_curl.sh
 
 run_step ispc ./install_ispc.sh
+
+# Downloaded, not built: BeeWare's macOS Python framework, pinned in
+# PYTHON_VERSION with the Windows leg's python.org release.
+run_step python ./install_python.sh
 
 run_step shader_translate ./build_shader_translate.sh
 
@@ -122,6 +126,10 @@ libwx_baseu-3.4.a libwx_osx_cocoau_core-3.4.a"
 XL_MISSING=()
 for _lib in ${XL_EXPECTED_LIBS}; do
     [ -f "${BASE_DEPS_DIR}/lib/${_lib}" ] || XL_MISSING+=("lib/${_lib}")
+done
+XL_PY_MINOR=$(sed -n 's/^apple_support=//p' "${BASE_DEPS_DIR}/PYTHON_VERSION"); XL_PY_MINOR=${XL_PY_MINOR%-*}
+for _f in python/Python.framework/Versions/${XL_PY_MINOR}/Python python/include/Python.h; do
+    [ -f "${BASE_DEPS_DIR}/${_f}" ] || XL_MISSING+=("${_f}")
 done
 if [ ${#XL_MISSING[@]} -gt 0 ]; then
     echo "build.sh: bundle is missing expected libraries: ${XL_MISSING[*]}"

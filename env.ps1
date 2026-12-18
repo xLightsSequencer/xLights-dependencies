@@ -222,6 +222,29 @@ function Read-IspcPin {
     return $pin
 }
 
+# Parse PYTHON_VERSION (key=value, '#' comments), the pin shared with
+# install_python.sh. Every key is required, and the two legs' Python minor
+# versions must agree: xLights builds against one set of headers.
+function Read-PythonPin {
+    $file = Join-Path $XL_DEPS_DIR 'PYTHON_VERSION'
+    if (-not (Test-Path $file)) { throw "PYTHON_VERSION missing at $file" }
+    $pin = @{}
+    foreach ($line in Get-Content $file) {
+        if ($line -match '^\s*([a-z0-9_]+)\s*=\s*(\S+)\s*$') { $pin[$Matches[1]] = $Matches[2] }
+    }
+    foreach ($key in 'version', 'nuget_sha256', 'embed_sha256', 'apple_support', 'apple_sha256') {
+        if (-not $pin[$key]) { throw "PYTHON_VERSION: '$key' is missing" }
+    }
+    if (-not ($pin.version -match '^(\d+\.\d+)\.\d+$')) {
+        throw "PYTHON_VERSION: version '$($pin.version)' is not a python.org release (e.g. 3.14.10)"
+    }
+    $pin.minor = $Matches[1]
+    if (-not ($pin.apple_support -match '^(\d+\.\d+)-b\d+$') -or $Matches[1] -ne $pin.minor) {
+        throw "PYTHON_VERSION: apple_support '$($pin.apple_support)' is not a Python $($pin.minor) Python-Apple-support release (e.g. $($pin.minor)-b15)"
+    }
+    return $pin
+}
+
 # Record the toolset actually used - vcvars sets VCToolsVersion. This goes into
 # the bundle stamp so a mismatched-ABI bug report can be diagnosed from the
 # artifact alone rather than guessed at.

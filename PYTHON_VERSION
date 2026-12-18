@@ -1,0 +1,19 @@
+# The Python that xLights embeds for Tools > Run Scripts. See "Python" in
+# README.deps. Both legs read this file, and both refuse to run when the two
+# Python minor versions differ: xLights compiles against one set of headers.
+#
+#   version        python.org release for the Windows leg: headers and import
+#                  libraries from the NuGet package "python", the runtime from
+#                  python-<version>-embed-amd64.zip.
+#   nuget_sha256   of python.<version>.nupkg
+#   embed_sha256   of python-<version>-embed-amd64.zip
+#   apple_support  BeeWare Python-Apple-support release for the macOS leg
+#                  (<minor>-b<build>). Its framework is built for embedding:
+#                  @rpath install names and CPython's App Store compliance
+#                  patch. Its patch level may differ from version's.
+#   apple_sha256   of Python-<minor>-macOS-support.b<build>.tar.gz
+version=3.14.10
+nuget_sha256=f54ba67c9951c3d773ea47d2bb095150c037c399f0423a968bcda22809241784
+embed_sha256=90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159
+apple_support=3.14-b15
+apple_sha256=76481c0aa433a1758610ea4aec69fc072fa140409d43731b3161a05285083d0a

@@ -7,6 +7,7 @@ libdbg-ios-sim
 share
 include
 bin
+/python/
 output
 spm-artifacts
 submodules/*.log
@@ -24,6 +25,7 @@ BUILD_INFO.json
 build-win-*/
 /submodules/ffmpeg-win/
 /submodules/ispc-win/
+/submodules/python-win/
 /submodules/*_win.log
 /.verify-reloc-*/
 
